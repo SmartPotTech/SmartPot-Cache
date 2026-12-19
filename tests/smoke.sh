@@ -14,16 +14,19 @@ trap cleanup EXIT
 cleanup
 
 docker run -d --name "$NAME" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  -e VALKEY_PASSWORD="$PASS" "$IMAGE" >/dev/null
+	-e VALKEY_PASSWORD="$PASS" "$IMAGE" >/dev/null
 
 for _ in $(seq 1 20); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = "healthy" ] && break
-  sleep 1
+	[ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = "healthy" ] && break
+	sleep 1
 done
 
 cli() { docker exec "$NAME" valkey-cli -h 127.0.0.1 "$@" 2>&1; }
 fail=0
-check() { if eval "$2"; then echo "OK   $1"; else echo "FAIL $1"; fail=1; fi; }
+check() { if eval "$2"; then echo "OK   $1"; else
+	echo "FAIL $1"
+	fail=1
+fi; }
 
 check "container becomes healthy" '[ "$(docker inspect -f "{{.State.Health.Status}}" "$NAME")" = "healthy" ]'
 check "unauthenticated ping is rejected" 'cli ping | grep -q NOAUTH'
@@ -53,29 +56,29 @@ check "container refuses to start without password" '! docker run --rm "$IMAGE" 
 # La caché no persiste por diseño: tras reiniciar, el estado se reconstruye desde la API.
 docker restart "$NAME" >/dev/null
 for _ in $(seq 1 20); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = "healthy" ] && break
-  sleep 1
+	[ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = "healthy" ] && break
+	sleep 1
 done
 check "container becomes healthy after a restart" '[ "$(docker inspect -f "{{.State.Health.Status}}" "$NAME")" = "healthy" ]'
 check "cache is ephemeral across restarts" '! cli -a "$PASS" --no-auth-warning get smoke | grep -q 1'
 
 # El socket UNIX es opcional y solo se abre con VALKEY_SOCKET en una carpeta escribible.
 docker run -d --name "$SOCKET" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  --tmpfs /var/run/smartpot:rw,noexec,nosuid,size=1m,uid=999,gid=1000,mode=0770 \
-  -e VALKEY_PASSWORD="$PASS" -e VALKEY_SOCKET=/var/run/smartpot/valkey.sock "$IMAGE" >/dev/null
+	--tmpfs /var/run/smartpot:rw,noexec,nosuid,size=1m,uid=999,gid=1000,mode=0770 \
+	-e VALKEY_PASSWORD="$PASS" -e VALKEY_SOCKET=/var/run/smartpot/valkey.sock "$IMAGE" >/dev/null
 for _ in $(seq 1 20); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "$SOCKET")" = "healthy" ] && break
-  sleep 1
+	[ "$(docker inspect -f '{{.State.Health.Status}}' "$SOCKET")" = "healthy" ] && break
+	sleep 1
 done
 check "opens the optional UNIX socket" 'docker exec "$SOCKET" test -S /var/run/smartpot/valkey.sock'
 check "UNIX socket accepts authenticated clients" 'docker exec "$SOCKET" valkey-cli -s /var/run/smartpot/valkey.sock -a "$PASS" --no-auth-warning ping | grep -q PONG'
 
 # Compatibilidad drop-in: una API que aún envía REDIS_PASSWORD debe seguir funcionando.
 docker run -d --name "$COMPAT" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  -e REDIS_PASSWORD="$PASS" "$IMAGE" >/dev/null
+	-e REDIS_PASSWORD="$PASS" "$IMAGE" >/dev/null
 for _ in $(seq 1 20); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "$COMPAT")" = "healthy" ] && break
-  sleep 1
+	[ "$(docker inspect -f '{{.State.Health.Status}}' "$COMPAT")" = "healthy" ] && break
+	sleep 1
 done
 check "accepts REDIS_PASSWORD (backward compatibility)" '[ "$(docker inspect -f "{{.State.Health.Status}}" "$COMPAT")" = "healthy" ]'
 
