@@ -40,6 +40,8 @@ check "SETNX is idempotent" 'cli -a "$PASS" --no-auth-warning setnx smoke-lock 1
 check "keys expire with PX" 'cli -a "$PASS" --no-auth-warning set ephemeral 1 px 100 >/dev/null && sleep 1 && [ "$(cli -a "$PASS" --no-auth-warning exists ephemeral)" = "0" ]'
 check "maxmemory policy is volatile-lru" 'cli -a "$PASS" --no-auth-warning info memory | grep -q "maxmemory_policy:volatile-lru"'
 check "smartpot Lua functions are registered" 'cli -a "$PASS" --no-auth-warning function list | grep -q smartpot'
+check "deadband omits absent optional metrics instead of storing 0.0" '[ "$(cli -a "$PASS" --no-auth-warning fcall deadband_check_and_update 1 smoke:db 22.5 55.0 - - - 60 1000)" = "1" ] && [ "$(cli -a "$PASS" --no-auth-warning hexists smoke:db ph)" = "0" ] && [ "$(cli -a "$PASS" --no-auth-warning fcall deadband_check_and_update 1 smoke:db 22.52 55.1 6.5 - - 60 1005)" = "1" ] && [ "$(cli -a "$PASS" --no-auth-warning hget smoke:db ph)" = "6.5" ]'
+check "mqtt_dedup_and_rate_limit detects duplicates and bounds burst" '[ "$(cli -a "$PASS" --no-auth-warning fcall mqtt_dedup_and_rate_limit 2 smoke:dedup:1 smoke:gcra seq-1 1 2 1000)" = "1" ] && [ "$(cli -a "$PASS" --no-auth-warning fcall mqtt_dedup_and_rate_limit 2 smoke:dedup:1 smoke:gcra seq-1 1 2 1000)" = "2" ]'
 check "FLUSHALL is disabled" 'cli -a "$PASS" --no-auth-warning flushall | grep -qi "unknown command"'
 check "CONFIG is disabled" 'cli -a "$PASS" --no-auth-warning config get dir | grep -qi "unknown command"'
 check "KEYS is disabled" 'cli -a "$PASS" --no-auth-warning keys "*" | grep -qi "unknown command"'

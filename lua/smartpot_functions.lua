@@ -24,6 +24,10 @@ local function deadband_check_and_update(keys, args)
     local update = false
     if not prev_ts or (now - prev_ts) >= max_age then
         update = true
+    elseif (temp and not prev_t) or (rh and not prev_rh) or (ph and not prev_ph)
+        or (tds and not prev_tds) or (moisture and not prev_m) then
+        -- Una métrica opcional que aparece por primera vez siempre actualiza la línea base.
+        update = true
     elseif prev_t and temp and math.abs(temp - prev_t) >= 0.1 then
         update = true
     elseif prev_rh and rh and math.abs(rh - prev_rh) >= 0.4 then
@@ -37,14 +41,23 @@ local function deadband_check_and_update(keys, args)
     end
 
     if update then
-        redis.call('HSET', key,
-            't', tostring(temp or 0.0),
-            'rh', tostring(rh or 0.0),
-            'ph', tostring(ph or 0.0),
-            'tds', tostring(tds or 0.0),
-            'm', tostring(moisture or 0.0),
-            'ts', tostring(now)
-        )
+        -- Solo persiste métricas presentes y elimina las ausentes para no corromper la banda muerta con 0.0 (H14).
+        local fields = { 't', 'rh', 'ph', 'tds', 'm' }
+        local values = { temp, rh, ph, tds, moisture }
+        local hset_args = { 'ts', tostring(now) }
+        local hdel_args = {}
+        for i = 1, #fields do
+            if values[i] ~= nil then
+                table.insert(hset_args, fields[i])
+                table.insert(hset_args, tostring(values[i]))
+            else
+                table.insert(hdel_args, fields[i])
+            end
+        end
+        redis.call('HSET', key, unpack(hset_args))
+        if #hdel_args > 0 then
+            redis.call('HDEL', key, unpack(hdel_args))
+        end
         redis.call('EXPIRE', key, math.max(300, math.floor(max_age * 2)))
         return 1
     end
